@@ -1,0 +1,71 @@
+image:
+  repository: linkflare
+  tag: local
+  pullPolicy: IfNotPresent
+
+replicaCount: 3
+
+# Requests come from `make measure` (see docs/measurements.md), not from guesses.
+resources:
+  requests: {cpu: 100m, memory: 96Mi}
+  limits: {memory: 192Mi}
+
+config:
+  logLevel: INFO
+  cacheTtlSeconds: 300
+  dbPoolMax: 5
+
+probes:
+  startup: {periodSeconds: 2, failureThreshold: 30}
+  liveness: {periodSeconds: 10, timeoutSeconds: 2, failureThreshold: 3}
+  readiness: {periodSeconds: 3, timeoutSeconds: 2, failureThreshold: 2}
+
+# Rolling update that never removes capacity: surge first, then retire an old pod.
+# preStopSeconds keeps the old pod serving while the Gateway learns it is gone.
+rollout:
+  maxSurge: 1
+  maxUnavailable: 0
+  preStopSeconds: 8
+  terminationGracePeriodSeconds: 40
+
+pdb:
+  minAvailable: 2
+
+topologySpread:
+  - {topologyKey: topology.kubernetes.io/zone, maxSkew: 1}
+  - {topologyKey: kubernetes.io/hostname, maxSkew: 1}
+
+hpa:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 6
+  cpuUtilization: 70
+  # Custom metric served by prometheus-adapter. Set requestsPerSecondPerPod to 0 to use CPU only.
+  requestsPerSecondPerPod: 40
+
+redis:
+  enabled: true
+  image: redis:7.4-alpine
+  resources:
+    requests: {cpu: 20m, memory: 32Mi}
+    limits: {memory: 96Mi}
+
+postgres:
+  enabled: true
+  image: ghcr.io/cloudnative-pg/postgresql:19.0-system-trixie
+  instances: 2
+  storage: 1Gi
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 512Mi}
+
+gateway:
+  enabled: true
+  name: public
+  namespace: gateway
+  hostname: linkflare.test
+
+networkPolicy:
+  enabled: true
+  # Adds one CiliumNetworkPolicy letting the Postgres instance manager reach the Kubernetes API.
+  cilium: true

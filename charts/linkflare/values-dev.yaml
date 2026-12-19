@@ -1,0 +1,2 @@
+# Laptop profile: 2 Postgres instances is the minimum that shows failover, 3 API replicas shows spread.
+replicaCount: 3

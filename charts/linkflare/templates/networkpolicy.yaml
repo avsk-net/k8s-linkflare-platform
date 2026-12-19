@@ -1,0 +1,117 @@
+{{- if .Values.networkPolicy.enabled }}
+# Default deny in both directions, then one explicit rule per allowed flow.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  labels: {{- include "linkflare.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns
+  labels: {{- include "linkflare.labels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+          podSelector: {matchLabels: {k8s-app: kube-dns}}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api
+  labels: {{- include "linkflare.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels: {{- include "linkflare.selector" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    # Only the Envoy data plane (traffic) and Prometheus (metrics) may talk to the API pods.
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: envoy-gateway-system}}
+          podSelector: {matchLabels: {app.kubernetes.io/name: envoy}}
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}
+          podSelector: {matchLabels: {app.kubernetes.io/name: prometheus}}
+      ports: [{protocol: TCP, port: 8080}]
+    - from:
+        - podSelector: {matchLabels: {app.kubernetes.io/component: test}}
+      ports: [{protocol: TCP, port: 8080}]
+  egress:
+    - to: [{podSelector: {matchLabels: {app.kubernetes.io/component: redis}}}]
+      ports: [{protocol: TCP, port: 6379}]
+    - to: [{podSelector: {matchLabels: {cnpg.io/cluster: {{ include "linkflare.pgName" . }}}}}]
+      ports: [{protocol: TCP, port: 5432}]
+---
+# `helm test` pod: may call the API Service and nothing else.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: helm-test
+  labels: {{- include "linkflare.labels" . | nindent 4 }}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/component: test}}
+  policyTypes: [Egress]
+  egress:
+    - to: [{podSelector: {matchLabels: {app.kubernetes.io/component: api}}}]
+      ports: [{protocol: TCP, port: 8080}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: redis
+  labels: {{- include "linkflare.labels" . | nindent 4 }}
+spec:
+  podSelector: {matchLabels: {app.kubernetes.io/component: redis}}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app.kubernetes.io/component: api}}}]
+      ports: [{protocol: TCP, port: 6379}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres
+  labels: {{- include "linkflare.labels" . | nindent 4 }}
+spec:
+  podSelector: {matchLabels: {cnpg.io/cluster: {{ include "linkflare.pgName" . }}}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {matchLabels: {app.kubernetes.io/component: api}}
+        - podSelector: {matchLabels: {cnpg.io/cluster: {{ include "linkflare.pgName" . }}}}
+      ports: [{protocol: TCP, port: 5432}]
+    # The operator polls each instance's status endpoint.
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: cnpg-system}}
+      ports: [{protocol: TCP, port: 8000}]
+    - from: [{podSelector: {matchLabels: {cnpg.io/cluster: {{ include "linkflare.pgName" . }}}}}]
+      ports: [{protocol: TCP, port: 8000}]
+  egress:
+    - to: [{podSelector: {matchLabels: {cnpg.io/cluster: {{ include "linkflare.pgName" . }}}}}]
+      ports: [{protocol: TCP, port: 5432}, {protocol: TCP, port: 8000}]
+{{- if .Values.networkPolicy.cilium }}
+---
+# Standard NetworkPolicy cannot name "the Kubernetes API server": Cilium does not match cluster node
+# addresses with ipBlock rules. The CNPG instance manager needs the API, so this one rule uses Cilium's entity.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: postgres-kube-apiserver
+  labels: {{- include "linkflare.labels" . | nindent 4 }}
+spec:
+  endpointSelector:
+    matchLabels:
+      cnpg.io/cluster: {{ include "linkflare.pgName" . }}
+  egress:
+    - toEntities: [kube-apiserver]
+{{- end }}
+{{- end }}

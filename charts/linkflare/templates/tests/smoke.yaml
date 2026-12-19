@@ -1,0 +1,38 @@
+# `helm test linkflare -n linkflare`: create a link and follow it through the in-cluster Service.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ .Release.Name }}-smoke
+  labels:
+    {{- include "linkflare.labels" . | nindent 4 }}
+    app.kubernetes.io/component: test
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+  containers:
+    - name: smoke
+      image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      command: ["python", "-c"]
+      args:
+        - |
+          import json, sys, urllib.request, urllib.error
+          base = "http://{{ .Release.Name }}.{{ .Release.Namespace }}.svc"
+          assert urllib.request.urlopen(base + "/readyz", timeout=5).status == 200, "not ready"
+          req = urllib.request.Request(base + "/api/links", data=json.dumps({"url": "https://example.org/helm-test"}).encode(),
+                                       headers={"Content-Type": "application/json"})
+          code = json.load(urllib.request.urlopen(req, timeout=5))["code"]
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, *a, **k): return None
+          opener = urllib.request.build_opener(NoRedirect)
+          try:
+              opener.open(base + "/" + code, timeout=5)
+              sys.exit("expected a redirect")
+          except urllib.error.HTTPError as e:
+              assert e.code == 302 and e.headers["Location"] == "https://example.org/helm-test", (e.code, e.headers)
+          print("smoke test passed")
+      securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}

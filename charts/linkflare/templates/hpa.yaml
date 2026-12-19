@@ -1,0 +1,25 @@
+{{- if .Values.hpa.enabled }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "linkflare.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: {{ .Release.Name }}}
+  minReplicas: {{ .Values.hpa.minReplicas }}
+  maxReplicas: {{ .Values.hpa.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: {{ .Values.hpa.cpuUtilization }}}
+    {{- if .Values.hpa.requestsPerSecondPerPod }}
+    - type: Pods
+      pods:
+        metric: {name: linkflare_requests_per_second}
+        target: {type: AverageValue, averageValue: {{ .Values.hpa.requestsPerSecondPerPod | quote }}}
+    {{- end }}
+  behavior:
+    scaleUp: {stabilizationWindowSeconds: 0, policies: [{type: Pods, value: 2, periodSeconds: 30}]}
+    scaleDown: {stabilizationWindowSeconds: 120}
+{{- end }}

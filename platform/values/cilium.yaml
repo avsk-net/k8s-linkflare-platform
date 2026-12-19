@@ -1,0 +1,7 @@
+# Small footprint for a laptop. Hubble is left off (observability is project P7).
+operator:
+  replicas: 1
+ipam:
+  mode: kubernetes
+hubble:
+  enabled: false

@@ -1,0 +1,15 @@
+# prod: same base, but a shorter-lived certificate with earlier renewal.
+# (A real prod overlay would swap the CA issuer for ACME; there is no public DNS in this lab, so that
+# part is documented in docs/adr/0003 and not applied.)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: [../../base]
+patches:
+  - target: {kind: Certificate, name: linkflare-tls}
+    patch: |-
+      - op: replace
+        path: /spec/duration
+        value: 1440h
+      - op: replace
+        path: /spec/renewBefore
+        value: 480h

@@ -1,0 +1,47 @@
+{{- if .Values.gateway.enabled }}
+# Plain HTTP only redirects to HTTPS; the application is served on the TLS listener.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ .Release.Name }}-redirect
+  labels: {{- include "linkflare.labels" . | nindent 4 }}
+spec:
+  parentRefs:
+    - {name: {{ .Values.gateway.name }}, namespace: {{ .Values.gateway.namespace }}, sectionName: http}
+  hostnames: [{{ .Values.gateway.hostname }}]
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect: {scheme: https, statusCode: 301, port: 28443}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "linkflare.labels" . | nindent 4 }}
+spec:
+  parentRefs:
+    - {name: {{ .Values.gateway.name }}, namespace: {{ .Values.gateway.namespace }}, sectionName: https}
+  hostnames: [{{ .Values.gateway.hostname }}]
+  rules:
+    - matches: [{path: {type: PathPrefix, value: /}}]
+      backendRefs:
+        - {name: {{ .Release.Name }}, port: 80}
+      timeouts: {request: 10s}
+---
+# Retry connection-level failures on another endpoint. This is what hides a pod disappearing mid-request.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "linkflare.labels" . | nindent 4 }}
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: {{ .Release.Name }}}
+  retry:
+    numRetries: 2
+    retryOn:
+      triggers: [connect-failure, reset, retriable-status-codes]
+      httpStatusCodes: [503]
+    perRetry: {timeout: 3s}
+{{- end }}

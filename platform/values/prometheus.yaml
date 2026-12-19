@@ -1,0 +1,12 @@
+# Minimal Prometheus: server only, scraping pods that carry the prometheus.io/scrape annotation.
+alertmanager: {enabled: false}
+prometheus-pushgateway: {enabled: false}
+kube-state-metrics: {enabled: false}
+prometheus-node-exporter: {enabled: false}
+server:
+  persistentVolume: {enabled: false}
+  global:
+    scrape_interval: 10s
+  resources:
+    requests: {cpu: 50m, memory: 200Mi}
+    limits: {memory: 400Mi}

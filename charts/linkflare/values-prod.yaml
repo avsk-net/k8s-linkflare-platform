@@ -1,0 +1,13 @@
+# Same chart, bigger and stricter. Not applied in the lab (no capacity); `make render-prod` renders and lints it.
+replicaCount: 4
+hpa: {minReplicas: 4, maxReplicas: 12}
+pdb: {minAvailable: 3}
+postgres:
+  instances: 3
+  storage: 20Gi
+  resources:
+    requests: {cpu: 500m, memory: 1Gi}
+    limits: {memory: 2Gi}
+resources:
+  requests: {cpu: 250m, memory: 192Mi}
+  limits: {memory: 384Mi}
