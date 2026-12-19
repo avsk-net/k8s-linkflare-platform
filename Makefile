@@ -1,5 +1,5 @@
 SHELL := /bin/bash
-VENV  ?= .venv
+VENV  ?= $(CURDIR)/.venv
 PY    := $(VENV)/bin/python
 KUBECONFORM := docker run --rm -v $(CURDIR):/w -w /w ghcr.io/yannh/kubeconform:v0.7.0 \
   -strict -summary -ignore-missing-schemas \
