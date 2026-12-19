@@ -13,8 +13,9 @@ HTTPS=(curl -sS --max-time 10 --cacert "${CA}" --resolve linkflare.test:28443:12
 
 log "workloads"
 verdict "API deployment rolled out" "API rollout" kubectl -n "${NS}" rollout status deploy/linkflare --timeout=120s
-pg_phase="$(kubectl -n "${NS}" get cluster.postgresql.cnpg.io linkflare-pg -o jsonpath='{.status.phase}')"
-verdict "Postgres cluster healthy" "Postgres phase: ${pg_phase}" grep -qi healthy <<<"${pg_phase}"
+# The replica can still be starting right after `make up`, so wait for the operator's Ready condition.
+verdict "Postgres cluster healthy (primary and replica Ready)" "Postgres cluster not Ready within 5 minutes" \
+  kubectl -n "${NS}" wait --for=condition=Ready cluster.postgresql.cnpg.io/linkflare-pg --timeout=300s
 spread="$(kubectl -n "${NS}" get pods -l app.kubernetes.io/component=api -o jsonpath='{range .items[*]}{.spec.nodeName}{"\n"}{end}' | sort -u | wc -l)"
 verdict "API pods spread over ${spread} nodes" "API pods on one node" test "${spread}" -ge 2
 
