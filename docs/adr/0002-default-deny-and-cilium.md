@@ -4,8 +4,15 @@
 Accepted
 
 ## Context
-kind's default CNI (kindnet) does not enforce NetworkPolicy, so a policy written against it would be accepted and silently
-ignored. A policy that is never enforced is worse than none, because it looks like a control.
+A NetworkPolicy is only a control if the CNI enforces it; a policy that is accepted and ignored is worse than none, because
+it looks like a control.
+
+**Correction (2026-12-20).** An earlier version of this ADR said kind's default CNI (kindnet) does not enforce NetworkPolicy.
+That was true of older releases and I did not re-test it when choosing Cilium. Testing a current kind (v0.33, kindnetd
+v20250214) showed its default CNI **does** enforce a default-deny policy (a request to a Service timed out). So kindnet is not
+the reason for Cilium. The reasons that stand are: Cilium is the production-like CNI used by managed Kubernetes distributions,
+and its `CiliumNetworkPolicy` entities (`kube-apiserver`, below) solved a real problem that a plain `ipBlock` could not.
+Whether the same chart would work unchanged on kindnet was not tested.
 
 ## Decision
 - Install Cilium as the CNI (`disableDefaultCNI: true` in the kind config). Cilium enforces the standard
